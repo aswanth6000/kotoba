@@ -1,0 +1,221 @@
+{
+  "generated_at_utc": "2026-12-24T03:02:57.916377+00:00",
+  "normalization": "lowercase ASCII words only ([a-z]+), deduplicated and sorted; length is character count",
+  "sources": {
+    "wordnik": {
+      "path": "data/wordlists/source/wordnik/wordlist-20210729.txt",
+      "url": "https://raw.githubusercontent.com/wordnik/wordlist/main/wordlist-20210729.txt",
+      "sha256": "bfd1b4eb4ade1ba81e84c7e24248b9a1aecec9d9baa427453b367a83e30e0451",
+      "bytes": 2366872
+    },
+    "enable": {
+      "path": "data/wordlists/source/enable/enable-word-list.json",
+      "url": "https://puzzlecottage.com/data/enable-word-list.json",
+      "sha256": "f2254b4c72a391651788d2d16840fb6229f664fbeee02fc75834ba6a16d56ac8",
+      "bytes": 1346912
+    },
+    "puzzlecottage_wordle": {
+      "path": "data/wordlists/source/puzzlecottage/wordle-valid-words.txt",
+      "url": "https://puzzlecottage.com/data/wordle-valid-words.txt",
+      "sha256": "6ce8590f983b958b4eb194025e9cf61a219e9b89115b43e9a3918fa1c0370912",
+      "bytes": 52199
+    },
+    "wordle_answers": {
+      "path": "data/wordlists/source/wordle-reference/wordles.json",
+      "url": "https://raw.githubusercontent.com/stuartpb/wordles/main/wordles.json",
+      "sha256": "5122e0cc0802b134cde48133858b101f4bf0e40db423362091bab9de7c38d8bc",
+      "bytes": 18474
+    },
+    "wordle_nonanswers": {
+      "path": "data/wordlists/source/wordle-reference/nonwordles.json",
+      "url": "https://raw.githubusercontent.com/stuartpb/wordles/main/nonwordles.json",
+      "sha256": "c203fdfa27c12034b5ff931d1f63e1c5733ad8cedaee73b218387eb1a3b704b8",
+      "bytes": 85106
+    },
+    "wordnik_license": {
+      "path": "data/wordlists/source/wordnik/LICENSE",
+      "url": "https://raw.githubusercontent.com/wordnik/wordlist/main/LICENSE",
+      "sha256": "a568f0ac4c7ad5248ff748387d41e39519811b4a3e07d7438c9d1465dd4c9339",
+      "bytes": 1064
+    },
+    "kaggle_english_dictionary": {
+      "path": "data/wordlists/source/kaggle/dictionary.csv",
+      "metadata_path": "data/wordlists/source/kaggle/dataset-metadata.json",
+      "metadata_sha256": "dc8aed38cc3962b87b1fc04f90b086894d595ebc613bb812d984d5f85aeda130",
+      "url": "https://www.kaggle.com/api/v1/datasets/download/kaleidawave/english-dictionary/dictionary.csv?datasetVersionNumber=2",
+      "dataset_ref": "kaleidawave/english-dictionary",
+      "current_version": 2,
+      "license": "Unknown",
+      "sha256": "b759015582ed77a8ac0169eff5755aec91469323b5897f06d7216eb0b277b644",
+      "bytes": 13851430
+    }
+  },
+  "datasets": {
+    "wordnik": {
+      "unique_word_count": 198422,
+      "rejected_entry_count": 0,
+      "counts_by_length": {
+        "1": 2,
+        "2": 126,
+        "3": 1344,
+        "4": 5595,
+        "5": 11846,
+        "6": 18195,
+        "7": 25388,
+        "8": 31593,
+        "9": 30833,
+        "10": 23485,
+        "11": 16948,
+        "12": 11981,
+        "13": 8167,
+        "14": 5329,
+        "15": 3322,
+        "16": 1940,
+        "17": 1128,
+        "18": 594,
+        "19": 329,
+        "20": 159,
+        "21": 62,
+        "22": 29,
+        "23": 13,
+        "24": 9,
+        "25": 2,
+        "27": 2,
+        "28": 1
+      }
+    },
+    "enable": {
+      "unique_word_count": 80376,
+      "rejected_entry_count": 0,
+      "counts_by_length": {
+        "2": 104,
+        "3": 972,
+        "4": 3903,
+        "5": 8636,
+        "6": 15232,
+        "7": 23109,
+        "8": 28420
+      }
+    },
+    "puzzlecottage_wordle": {
+      "unique_word_count": 8636,
+      "rejected_entry_count": 0,
+      "counts_by_length": {
+        "5": 8636
+      }
+    },
+    "wordle_answers": {
+      "unique_word_count": 2309,
+      "rejected_entry_count": 0,
+      "counts_by_length": {
+        "5": 2309
+      }
+    },
+    "wordle_nonanswers": {
+      "unique_word_count": 10638,
+      "rejected_entry_count": 0,
+      "counts_by_length": {
+        "5": 10638
+      }
+    },
+    "kaggle_english_dictionary": {
+      "unique_word_count": 106252,
+      "rejected_entry_count": 6198,
+      "counts_by_length": {
+        "1": 26,
+        "2": 83,
+        "3": 888,
+        "4": 3426,
+        "5": 6438,
+        "6": 11193,
+        "7": 14432,
+        "8": 16543,
+        "9": 16042,
+        "10": 13396,
+        "11": 9662,
+        "12": 6536,
+        "13": 3892,
+        "14": 2039,
+        "15": 978,
+        "16": 429,
+        "17": 183,
+        "18": 51,
+        "19": 11,
+        "20": 3,
+        "21": 1
+      }
+    }
+  },
+  "derived": {
+    "wordle_all_valid_guesses": {
+      "unique_word_count": 12947,
+      "counts_by_length": {
+        "5": 12947
+      }
+    },
+    "wordnik_enable_union": {
+      "unique_word_count": 198425,
+      "counts_by_length": {
+        "1": 2,
+        "2": 126,
+        "3": 1344,
+        "4": 5595,
+        "5": 11846,
+        "6": 18195,
+        "7": 25390,
+        "8": 31594,
+        "9": 30833,
+        "10": 23485,
+        "11": 16948,
+        "12": 11981,
+        "13": 8167,
+        "14": 5329,
+        "15": 3322,
+        "16": 1940,
+        "17": 1128,
+        "18": 594,
+        "19": 329,
+        "20": 159,
+        "21": 62,
+        "22": 29,
+        "23": 13,
+        "24": 9,
+        "25": 2,
+        "27": 2,
+        "28": 1
+      }
+    },
+    "all_sources_union": {
+      "unique_word_count": 242141,
+      "counts_by_length": {
+        "1": 26,
+        "2": 137,
+        "3": 1449,
+        "4": 6223,
+        "5": 14478,
+        "6": 21068,
+        "7": 30042,
+        "8": 37360,
+        "9": 37319,
+        "10": 30372,
+        "11": 22176,
+        "12": 15695,
+        "13": 10471,
+        "14": 6664,
+        "15": 3944,
+        "16": 2230,
+        "17": 1246,
+        "18": 629,
+        "19": 334,
+        "20": 159,
+        "21": 63,
+        "22": 29,
+        "23": 13,
+        "24": 9,
+        "25": 2,
+        "27": 2,
+        "28": 1
+      }
+    }
+  }
+}
