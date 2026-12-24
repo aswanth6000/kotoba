@@ -345,28 +345,47 @@
   }
 }
 
+.kotoba-mobile-game-area {
+  display: contents;
+}
+
+@media (min-width: 701px) {
+  .kotoba-keyboard-hidden .kotoba-keyboard {
+    display: none;
+  }
+}
+
 @media (max-width: 700px) {
   .kotoba-header {
     min-height: 52px;
+    flex: none;
   }
 
   .kotoba-intro {
+    flex: none;
     padding-top: 5px;
-    padding-bottom: 16px;
+    padding-bottom: 5px;
   }
 
   .kotoba-intro #page-title {
-    margin-top: 3px;
-    margin-bottom: 2px;
-    font-size: clamp(29px, 8vw, 34px);
+    margin-top: 0;
+    margin-bottom: 0;
+    font-size: clamp(30px, 8vw, 34px);
   }
 
-  .kotoba-subtitle {
+  .kotoba-date,
+  .kotoba-subtitle,
+  .kotoba-intro-note {
     display: none;
   }
 
   .kotoba-status {
-    padding-top: 3px;
+    display: none;
+  }
+
+  .kotoba-page[data-mode="archive"] .kotoba-status {
+    display: flex;
+    padding-top: 2px;
     font-size: 9px;
     gap: 8px;
   }
@@ -377,30 +396,63 @@
 
   .kotoba-archive-return-mobile {
     display: inline-flex;
-    height: 26px;
-    min-height: 26px;
+    height: 32px;
+    min-height: 32px;
     gap: 4px;
-    padding-inline: 7px;
-    font-size: 9px;
+    padding-inline: 8px;
+    font-size: 10px;
   }
 
   .kotoba-layout {
+    display: flex;
+    flex: 1 1 auto;
+    min-height: 0;
+    flex-direction: column;
     gap: 0;
-    padding-top: 2px;
+    padding-top: 0;
+    padding-bottom: 8px;
+  }
+
+  .kotoba-layout > .kotoba-game-panel {
+    display: flex;
+    flex: 1 1 auto;
+    min-height: 0;
+    flex-direction: column;
+    width: 100%;
+  }
+
+  .kotoba-layout > .kotoba-sidebar {
+    display: none;
+  }
+
+  .kotoba-mobile-game-area {
+    display: flex;
+    flex: 1 1 auto;
+    min-height: 0;
+    flex-direction: column;
+    justify-content: space-between;
   }
 
   .kotoba-board-meta {
-    margin-bottom: 4px;
+    order: 0;
+    flex: none;
+    max-width: 350px;
+    margin: 0 auto 6px;
+  }
+
+  .kotoba-load-error {
+    order: 1;
+    flex: none;
+    margin: 0 auto 6px;
   }
 
   .kotoba-board {
-    max-width: 270px;
+    order: 2;
+    flex: 0 1 auto;
+    max-width: 350px;
+    min-height: 0;
     gap: 5px;
-  }
-
-  .kotoba-tile {
-    aspect-ratio: auto;
-    height: 39px;
+    margin: 0 auto;
   }
 
   .kotoba-board-row {
@@ -408,149 +460,65 @@
   }
 
   .kotoba-tile {
+    aspect-ratio: 1;
+    height: auto;
+    min-height: 0;
     border-radius: 6px;
-    font-size: clamp(21px, 6vw, 25px);
+    font-size: clamp(22px, 6vw, 28px);
   }
 
   .kotoba-keyboard {
-    gap: 4px;
-    margin-top: 8px;
+    order: 4;
+    flex: none;
+    width: 100%;
+    max-width: 486px;
+    gap: 5px;
+    margin: 9.5px 0 0;
+    padding-top: 5px;
+    border-top: 1px solid var(--border);
+  }
+
+  .kotoba-keyboard > div {
+    height: clamp(40px, 6.5dvh, 48px);
   }
 
   .kotoba-key {
-    height: 37px;
-    min-height: 37px;
+    height: 100%;
+    min-height: 40px;
+  }
+
+  .kotoba-end-message,
+  .kotoba-controls,
+  .kotoba-result-card,
+  .kotoba-exhausted-card {
+    order: 3;
   }
 
   .kotoba-controls {
-    margin-top: 8px;
-  }
-
-  .kotoba-sidebar {
-    gap: 6px;
-  }
-
-  .kotoba-practice-heading {
-    gap: 3px;
-    padding: 8px 12px 2px;
-  }
-
-  .kotoba-practice-title,
-  .kotoba-practice-description {
     display: none;
   }
 
-  .kotoba-practice-content {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 7px 10px;
-    padding: 4px 12px 10px;
-  }
-
-  .kotoba-progress-label {
-    grid-column: 1;
-    grid-row: 1;
-    font-size: 10px;
-  }
-
-  .kotoba-progress {
-    grid-column: 1;
-    grid-row: 2;
-  }
-
-  .kotoba-practice-divider {
-    display: none;
-  }
-
-  .kotoba-feedback-list {
-    display: grid;
-    grid-column: 1 / -1;
-    grid-row: 3;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 7px;
-  }
-
-  .kotoba-feedback-key {
-    align-items: flex-start;
-    gap: 5px;
-  }
-
-  .kotoba-feedback-key > span:first-child {
-    width: 18px;
-    height: 18px;
+  .kotoba-end-message {
+    margin-top: 5px;
     font-size: 9px;
-  }
-
-  .kotoba-feedback-key > span:last-child {
-    font-size: 8px;
-    line-height: 1.25;
-  }
-
-  .kotoba-countdown {
-    grid-column: 2;
-    grid-row: 1 / 3;
-    align-items: flex-end;
-    justify-content: center;
-    flex-direction: column;
-    padding-top: 0;
-  }
-
-  .kotoba-countdown > div > p:last-of-type {
-    margin-top: 0;
-    font-size: 15px;
-  }
-
-  .kotoba-countdown > div > p:first-child {
-    font-size: 8px;
+    line-height: 1.2;
   }
 
   .kotoba-result-card,
   .kotoba-exhausted-card {
     gap: 8px;
-    margin-top: 10px;
-    padding: 8px 12px;
+    margin-top: 5px;
+    padding: 8px 10px;
   }
 
   .kotoba-result-card .font-kotoba-serif {
-    font-size: 21px;
+    font-size: 18px;
   }
 
   .kotoba-result-button {
-    min-height: 32px;
     height: 32px;
-    padding-inline: 10px;
-    font-size: 10px;
-  }
-
-  .kotoba-end-message {
-    margin-top: 4px;
-    font-size: 9px;
-    line-height: 1.2;
-  }
-
-  .kotoba-notebook {
-    padding-top: 0;
-  }
-
-  .kotoba-notebook-stats {
-    gap: 6px;
-    padding-top: 6px;
-  }
-
-  .kotoba-notebook-stats strong {
-    font-size: 20px;
-  }
-
-  .kotoba-notebook-stats span {
-    font-size: 8px;
-  }
-
-  .kotoba-notebook-note {
-    display: none;
-  }
-
-  .kotoba-preview-note {
-    display: none;
+    min-height: 32px;
+    padding-inline: 8px;
   }
 
   .kotoba-footer {
@@ -560,116 +528,71 @@
 
 @media (max-height: 700px) and (max-width: 700px) {
   .kotoba-header {
-    min-height: 50px;
+    min-height: 48px;
   }
 
   .kotoba-intro {
     padding-top: 0;
-    padding-bottom: 10px;
+    padding-bottom: 4px;
   }
 
   .kotoba-intro #page-title {
-    margin-top: 1px;
-    margin-bottom: 0;
-    font-size: 30px;
+    font-size: 29px;
   }
 
-  .kotoba-subtitle {
-    display: none;
-  }
-
-  .kotoba-board {
-    max-width: 246px;
+  .kotoba-layout {
+    padding-bottom: 4px;
   }
 
   .kotoba-board-meta {
-    margin-bottom: 2px;
+    margin-bottom: 3px;
   }
 
-  .kotoba-tile {
-    height: 35px;
-  }
-
-  .kotoba-key {
-    height: 31px;
-    min-height: 31px;
+  .kotoba-board {
+    max-width: min(320px, max(215px, calc(83dvh - 270px)));
   }
 
   .kotoba-keyboard {
-    gap: 3px;
-    margin-top: 6px;
+    gap: 4px;
+    padding-top: 3px;
+  }
+
+  .kotoba-keyboard > div {
+    height: clamp(38px, 6dvh, 44px);
+  }
+
+  .kotoba-key {
+    min-height: 38px;
   }
 
   .kotoba-result-card,
   .kotoba-exhausted-card {
-    gap: 6px;
-    margin-top: 6px;
-    padding: 5px 8px;
+    margin-top: 3px;
+    padding: 6px 8px;
+  }
+}
+
+@media (max-height: 620px) and (max-width: 700px) {
+  .kotoba-keyboard > div {
+    height: 36px;
   }
 
-  .kotoba-result-card .font-kotoba-serif {
-    font-size: 18px;
+  .kotoba-key {
+    min-height: 36px;
   }
 
-  .kotoba-result-button {
-    height: 28px;
-    min-height: 28px;
-    padding-inline: 7px;
+  .kotoba-result-dialog-body {
+    gap: 9px;
   }
 
-  .kotoba-end-message {
-    margin-top: 2px;
-    font-size: 8px;
+  .kotoba-result-share-preview {
+    max-width: 165px;
   }
 
-  .kotoba-sidebar {
-    gap: 2px;
-  }
-
-  .kotoba-practice-heading {
+  .kotoba-result-summary,
+  .kotoba-result-dialog-description,
+  .kotoba-result-countdown {
     display: none;
-  }
-
-  .kotoba-practice-content {
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 3px 8px;
-    padding: 5px 10px;
-  }
-
-  .kotoba-progress-label {
-    grid-column: 1;
-    grid-row: 1;
-    font-size: 9px;
-  }
-
-  .kotoba-progress {
-    grid-column: 1;
-    grid-row: 2;
-  }
-
-  .kotoba-feedback-list {
-    display: none;
-  }
-
-  .kotoba-countdown {
-    grid-column: 2;
-    grid-row: 1 / 3;
-  }
-
-  .kotoba-notebook > div:first-child {
-    display: none;
-  }
-
-  .kotoba-notebook-stats {
-    padding-top: 0;
-  }
-
-  .kotoba-notebook-stats strong {
-    font-size: 16px;
-  }
-
-  .kotoba-notebook-stats span {
-    font-size: 7px;
   }
 }
 
@@ -704,48 +627,5 @@
 
   .kotoba-keyboard-hidden .kotoba-controls {
     margin-top: 8px;
-  }
-}
-
-@media (max-width: 700px) {
-  .kotoba-keyboard-hidden .kotoba-board {
-    max-width: 330px;
-    gap: 6px;
-  }
-
-  .kotoba-keyboard-hidden .kotoba-board-row {
-    gap: 6px;
-  }
-
-  .kotoba-keyboard-hidden .kotoba-tile {
-    aspect-ratio: 1;
-    height: auto;
-    font-size: clamp(25px, 7vw, 32px);
-  }
-
-  .kotoba-keyboard-hidden .kotoba-end-message {
-    margin-top: 8px;
-  }
-
-  .kotoba-keyboard-hidden .kotoba-controls {
-    margin-top: 12px;
-  }
-}
-
-@media (max-height: 700px) and (max-width: 700px) {
-  .kotoba-keyboard-hidden .kotoba-board {
-    max-width: 290px;
-  }
-
-  .kotoba-keyboard-hidden .kotoba-tile {
-    height: auto;
-  }
-
-  .kotoba-keyboard-hidden .kotoba-end-message {
-    margin-top: 6px;
-  }
-
-  .kotoba-keyboard-hidden .kotoba-controls {
-    margin-top: 6px;
   }
 }

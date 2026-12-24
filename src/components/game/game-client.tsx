@@ -5,14 +5,18 @@ import { motion, useReducedMotion } from "framer-motion";
 import Image from "next/image";
 import {
   ArrowRight,
-  Archive,
   BarChart3,
   Check,
   CircleHelp,
+  Copy,
   Delete,
-  Ellipsis,
+  History,
+  Download,
+  LoaderCircle,
   Keyboard,
   KeyboardOff,
+  Share2,
+  Settings2,
   UserRound,
   Volume2,
   VolumeX,
@@ -42,22 +46,16 @@ import { Progress } from "@/components/ui/progress";
 import { Separator } from "@/components/ui/separator";
 import { Toggle } from "@/components/ui/toggle";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+import { useTheme } from "next-themes";
 import { cn } from "@/lib/utils";
 import { useGameStore } from "@/lib/game-store";
 import { keyboardMarks, scoreGuess, type GameSnapshot, type GameStatus, type GuessRow, type TileMark } from "@/lib/game";
+import { copyShareResultText, createShareResultCard, createShareResultText, type ShareResultInput } from "@/lib/share-result";
 import { getGame, sendGuess, syncProgress } from "@/lib/supabase/game-api";
 import { getSupabaseClient, supabaseConfigured } from "@/lib/supabase/client";
 import { playKey, playReveal, playSubmit, playWin } from "@/lib/sound";
 
-type DialogMode = "help" | "stats" | "result" | null;
+type DialogMode = "help" | "stats" | "result" | "settings" | null;
 type StatsFilter = "all-time" | "daily" | "archive";
 type NotebookEntry = {
   date: string;
@@ -65,6 +63,9 @@ type NotebookEntry = {
   status: GameStatus;
   attempts: number;
 };
+type ShareCardState =
+  | { key: string; status: "ready"; file: File; previewUrl: string }
+  | { key: string; status: "error"; message: string };
 
 const PREVIEW_ANSWER = "CLOVE";
 const MAX_GUESSES = 6;
@@ -149,6 +150,7 @@ function tileMarkClass(mark: TileMark) {
 
 export function GameClient() {
   const prefersReducedMotion = useReducedMotion();
+  const { resolvedTheme } = useTheme();
   const hydrated = useGameStore((state) => state.hydrated);
   const getSessionId = useGameStore((state) => state.getSessionId);
   const storedSessionId = useGameStore((state) => state.sessionId);
@@ -245,14 +247,23 @@ export function GameClient() {
   const [accountOpen, setAccountOpen] = useState(false);
   const [user, setUser] = useState<User | null>(null);
   const [dialog, setDialog] = useState<DialogMode>(null);
+  const [shareCardState, setShareCardState] = useState<ShareCardState | null>(null);
   const [now, setNow] = useState(0);
   const [shake, setShake] = useState(false);
   const [announcement, setAnnouncement] = useState("");
   const resettingRef = useRef(false);
   const puzzleRequestRef = useRef(0);
   const syncedUserRef = useRef<string | null>(null);
+  const shareCardUrlRef = useRef<string | null>(null);
   const gameOver = status !== "in_progress" || isExhausted;
   const keyboard = useMemo(() => keyboardMarks(guesses), [guesses]);
+  const shareCardKey = dialog === "result" && status !== "in_progress" && puzzleDate && guesses.length > 0
+    ? [puzzleMode, puzzleDate, status, resolvedTheme, guesses.map(({ marks }) => marks.join("")).join("/")].join(":")
+    : null;
+  const currentShareCardState = shareCardKey && shareCardState?.key === shareCardKey ? shareCardState : null;
+  const shareCard = currentShareCardState?.status === "ready" ? currentShareCardState : null;
+  const shareCardLoading = shareCardKey !== null && currentShareCardState === null;
+  const shareCardError = currentShareCardState?.status === "error" ? currentShareCardState.message : null;
 
   const openArchive = useCallback(() => {
     setArchiveSessionId(getSessionId());
@@ -523,26 +534,101 @@ export function GameClient() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [dialog, pressKey]);
 
+  const getShareResultInput = useCallback((): ShareResultInput => ({
+    puzzleDate,
+    puzzleMode,
+    status: status === "won" ? "won" : "lost",
+    guesses: guesses.map(({ marks }) => ({ marks })),
+    origin: window.location.origin,
+  }), [guesses, puzzleDate, puzzleMode, status]);
+
+  useEffect(() => {
+    if (!shareCardKey || shareCardState?.key === shareCardKey) return;
+
+    let active = true;
+    const input = getShareResultInput();
+    const filename = `kotoba-${puzzleMode === "archive" ? "archive-" : ""}${puzzleDate}.png`;
+
+    void createShareResultCard(input, resolvedTheme === "light" ? "light" : "dark")
+      .then((blob) => {
+        const file = new File([blob], filename, { type: "image/png" });
+        const previewUrl = URL.createObjectURL(blob);
+        if (!active) {
+          URL.revokeObjectURL(previewUrl);
+          return;
+        }
+        if (shareCardUrlRef.current) URL.revokeObjectURL(shareCardUrlRef.current);
+        shareCardUrlRef.current = previewUrl;
+        setShareCardState({ key: shareCardKey, status: "ready", file, previewUrl });
+      })
+      .catch(() => {
+        if (!active) return;
+        setShareCardState({
+          key: shareCardKey,
+          status: "error",
+          message: "The image preview couldn't be prepared. You can still copy or share the text result.",
+        });
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [getShareResultInput, puzzleDate, puzzleMode, resolvedTheme, shareCardKey, shareCardState?.key]);
+
+  useEffect(() => () => {
+    if (shareCardUrlRef.current) URL.revokeObjectURL(shareCardUrlRef.current);
+  }, []);
+
+  const getShareResultText = useCallback(() => createShareResultText(getShareResultInput()), [getShareResultInput]);
+
   const handleShare = useCallback(async () => {
-    const rows = guesses.map((row) => row.marks.map((mark) => {
-      if (mark === "correct") return "🟩";
-      if (mark === "present") return "🟨";
-      return "⬛";
-    }).join("")).join("\n");
-    const score = status === "won" ? String(guesses.length) : "X";
-    const shareText = "Kotoba " + (puzzleMode === "archive" ? "Archive · " : "") + puzzleDate + " " + score + "/6\n\n" + rows;
+    const text = getShareResultText();
     try {
       if (navigator.share) {
-        await navigator.share({ text: shareText });
-      } else {
-        await navigator.clipboard.writeText(shareText);
-        toast("Result copied to clipboard.");
+        const canShareCard = shareCard !== null && navigator.canShare?.({ files: [shareCard.file] }) === true;
+        try {
+          await navigator.share(canShareCard && shareCard
+            ? { files: [shareCard.file], title: "Kotoba result", text }
+            : { title: "Kotoba result", text });
+          return;
+        } catch (error) {
+          if (error instanceof Error && error.name === "AbortError") return;
+          if (canShareCard) {
+            try {
+              await navigator.share({ title: "Kotoba result", text });
+              return;
+            } catch (textShareError) {
+              if (textShareError instanceof Error && textShareError.name === "AbortError") return;
+            }
+          }
+        }
       }
+
+      await copyShareResultText(text);
+      toast("Result text copied.");
     } catch (error) {
       if (error instanceof Error && error.name === "AbortError") return;
-      toast("Couldn't share this result.");
+      toast("Couldn't share the result. Try copying the text or saving the image.");
     }
-  }, [guesses, puzzleDate, puzzleMode, status]);
+  }, [getShareResultText, shareCard]);
+
+  const handleCopyResult = useCallback(async () => {
+    try {
+      await copyShareResultText(getShareResultText());
+      toast("Result text copied.");
+    } catch {
+      toast("Couldn't copy the result text.");
+    }
+  }, [getShareResultText]);
+
+  const handleSaveShareCard = useCallback(() => {
+    if (!shareCard) return;
+    const link = document.createElement("a");
+    link.href = shareCard.previewUrl;
+    link.download = shareCard.file.name;
+    link.click();
+    toast("Share card saved.");
+  }, [shareCard]);
 
   const chooseArchiveDate = useCallback((date: string) => {
     void refreshPuzzle("archive", date);
@@ -555,7 +641,7 @@ export function GameClient() {
   const initialLoading = loading && !puzzleDate;
 
   return (
-    <main className={cn("kotoba-page mx-auto flex w-full max-w-[1200px] flex-1 flex-col px-[clamp(20px,5.2vw,70px)] max-[700px]:px-[clamp(16px,5vw,26px)] max-[370px]:px-[14px]", !keyboardVisible && "kotoba-keyboard-hidden")}>
+    <main data-mode={puzzleMode} className={cn("kotoba-page mx-auto flex w-full max-w-[1200px] flex-1 flex-col px-[clamp(20px,5.2vw,70px)] max-[700px]:px-[clamp(16px,5vw,26px)] max-[370px]:px-[14px]", !keyboardVisible && "kotoba-keyboard-hidden")}>
       <header className="kotoba-header flex min-h-[78px] items-center justify-between border-b border-border max-[700px]:min-h-[68px]">
         <div className="flex items-center gap-3 max-[700px]:gap-[9px]" role="img" aria-label="Kotoba daily word game">
           <Image
@@ -581,89 +667,49 @@ export function GameClient() {
           <Button
             variant="ghost"
             size="icon"
-            className="size-[38px] text-muted-foreground hover:text-foreground max-[700px]:size-[34px] max-[370px]:size-8"
+            className="size-[38px] text-muted-foreground hover:text-foreground max-[700px]:size-[38px] max-[370px]:size-9"
             aria-label="Open past puzzles"
             title="Past puzzles"
             onClick={openArchive}
           >
-            <Archive />
+            <History aria-hidden="true" />
           </Button>
-          <ThemeToggle />
-          <Toggle
-            className="kotoba-keyboard-toggle size-[38px] text-muted-foreground hover:text-foreground max-[700px]:size-[34px] max-[370px]:size-8"
-            pressed={!keyboardVisible}
-            onPressedChange={(pressed) => setKeyboardVisible(!pressed)}
-            aria-label={keyboardVisible ? "Hide on-screen keyboard" : "Show on-screen keyboard"}
-            title={keyboardVisible ? "Hide on-screen keyboard" : "Show on-screen keyboard"}
-          >
-            {keyboardVisible ? <Keyboard aria-hidden="true" /> : <KeyboardOff aria-hidden="true" />}
-          </Toggle>
           <Button
             variant="ghost"
             size="icon"
-            className="size-[38px] text-muted-foreground hover:text-foreground max-[700px]:size-[34px] max-[370px]:size-8"
+            className="size-[38px] text-muted-foreground hover:text-foreground max-[700px]:size-[38px] max-[370px]:size-9"
+            aria-label="How to play"
+            title="How to play"
+            onClick={() => setDialog("help")}
+          >
+            <CircleHelp aria-hidden="true" />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="size-[38px] text-muted-foreground hover:text-foreground max-[700px]:size-[38px] max-[370px]:size-9"
             aria-label={user ? "Your account and synced progress" : "Sign in to sync progress"}
             title={user ? user.email ?? "Account" : "Sign in"}
             onClick={() => setAccountOpen(true)}
           >
-            <UserRound />
+            <UserRound aria-hidden="true" />
           </Button>
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              render={
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="size-[38px] text-muted-foreground hover:text-foreground max-[700px]:size-[34px] max-[370px]:size-8"
-                  aria-label="More tools"
-                  title="More tools"
-                />
-              }
-            >
-              <Ellipsis aria-hidden="true" />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-[174px]">
-              <DropdownMenuGroup>
-                <DropdownMenuItem className="gap-2 px-2.5 py-1.5 text-[11px]" onClick={() => setDialog("help")}>
-                  <CircleHelp aria-hidden="true" /> How to play
-                </DropdownMenuItem>
-                <DropdownMenuItem className="gap-2 px-2.5 py-1.5 text-[11px]" onClick={() => setDialog("stats")}>
-                  <BarChart3 aria-hidden="true" /> Your statistics
-                </DropdownMenuItem>
-              </DropdownMenuGroup>
-              <DropdownMenuSeparator className="my-1 bg-border" />
-              <DropdownMenuItem
-                render={
-                  <a
-                    href="https://github.com/aswanth6000/kotoba"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    aria-label="Open Kotoba source on GitHub in a new tab"
-                  />
-                }
-                className="cursor-pointer gap-2 px-2.5 py-1.5 text-[11px]"
-              >
-                Source on GitHub <ArrowRight className="ml-auto size-3 -rotate-45" aria-hidden="true" />
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-          <div className="ml-2 flex min-h-[38px] items-center border-l border-border pl-[13px] max-[700px]:ml-[3px] max-[700px]:pl-[6px] max-[370px]:ml-1 max-[370px]:min-h-7 max-[370px]:pl-1">
-            <Toggle
-              className="size-[38px] text-muted-foreground hover:text-foreground max-[700px]:size-[34px] max-[370px]:size-8"
-              pressed={soundEnabled}
-              onPressedChange={setSoundEnabled}
-              aria-label={soundEnabled ? "Mute sound" : "Turn sound on"}
-              title={soundEnabled ? "Mute sound" : "Turn sound on"}
-            >
-              {soundEnabled ? <Volume2 aria-hidden="true" /> : <VolumeX aria-hidden="true" />}
-            </Toggle>
-          </div>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="size-[38px] text-muted-foreground hover:text-foreground max-[700px]:size-[38px] max-[370px]:size-9"
+            aria-label="Open settings"
+            title="Settings"
+            onClick={() => setDialog("settings")}
+          >
+            <Settings2 aria-hidden="true" />
+          </Button>
         </nav>
       </header>
 
       <section className="kotoba-intro flex items-end justify-between gap-8 pt-[4px] pb-8 max-[700px]:block max-[700px]:pt-4 max-[700px]:pb-8" aria-labelledby="page-title">
         <div>
-          <p className="m-0  text-[9px] leading-[1.5] font-bold tracking-[.16em] text-muted-foreground mt-4 uppercase">{dateText}</p>
+          <p className="kotoba-date m-0 mt-4 text-[9px] leading-[1.5] font-bold tracking-[.16em] text-muted-foreground uppercase">{dateText}</p>
           <h1 id="page-title" className="mt-2 mb-[6px] font-kotoba-serif text-[clamp(35px,4vw,46px)] leading-[1.06] font-normal tracking-[-.045em] text-foreground max-[700px]:text-[36px] max-[370px]:text-[32px]">{puzzleMode === "archive" ? "A word from before." : isExhausted ? "The word cycle is complete." : "Find today's word."}</h1>
           <p className="kotoba-subtitle m-0 text-[13px] leading-[1.6] text-muted-foreground max-[700px]:text-xs">
             {isExhausted
@@ -676,7 +722,7 @@ export function GameClient() {
             Back to today <ArrowRight data-icon="inline-end" />
           </Button>
         ) : !supabaseConfigured && (
-          <div className="mb-[3px] flex max-w-[340px] items-start gap-2.5 rounded-lg border border-[color-mix(in_oklch,var(--primary),transparent_70%)] bg-[color-mix(in_oklch,var(--primary),transparent_94%)] p-[11px_13px] max-[700px]:mt-[17px] max-[700px]:max-w-none" role="note">
+          <div className="kotoba-intro-note mb-[3px] flex max-w-[340px] items-start gap-2.5 rounded-lg border border-[color-mix(in_oklch,var(--primary),transparent_70%)] bg-[color-mix(in_oklch,var(--primary),transparent_94%)] p-[11px_13px] max-[700px]:mt-[17px] max-[700px]:max-w-none" role="note">
             <span className="grid size-[17px] flex-none place-items-center rounded-full border border-primary font-kotoba-serif text-[11px] text-primary italic" aria-hidden="true">i</span>
             <p className="m-0 text-[11px] leading-[1.55] text-secondary-foreground">Preview mode: connect Supabase for the shared daily puzzle and full word list.</p>
           </div>
@@ -702,7 +748,8 @@ export function GameClient() {
       )}
 
       <div className="kotoba-layout grid grid-cols-[minmax(0,1fr)_292px] items-start gap-[clamp(36px,6.5vw,82px)] pt-[10px] max-[850px]:grid-cols-[minmax(0,1fr)_258px] max-[850px]:gap-[30px] max-[700px]:grid-cols-[minmax(0,1fr)] max-[700px]:gap-[29px] max-[700px]:pt-0">
-        <section className="min-w-0" aria-label="Kotoba puzzle">
+        <section className="kotoba-game-panel min-w-0" aria-label="Kotoba puzzle">
+          <div className="kotoba-mobile-game-area">
           <div className="kotoba-board-meta mx-auto mb-[14px] flex w-full max-w-[350px] items-center justify-between">
             <span className="text-[9px] font-bold tracking-[.14em] text-muted-foreground uppercase">{puzzleMode === "archive" ? "ARCHIVE BOARD" : "TODAY'S BOARD"}</span>
             <span className="text-[9px] font-bold tracking-[.14em] text-foreground tabular-nums uppercase" aria-live="polite">
@@ -711,7 +758,7 @@ export function GameClient() {
           </div>
 
           {loadError && (
-            <div className="mx-auto mb-3 flex w-full max-w-[486px] items-center justify-between gap-3 rounded-lg border border-border bg-card px-3 py-2.5 text-[11px] leading-[1.5] text-muted-foreground" role="status">
+            <div className="kotoba-load-error mx-auto mb-3 flex w-full max-w-[486px] items-center justify-between gap-3 rounded-lg border border-border bg-card px-3 py-2.5 text-[11px] leading-[1.5] text-muted-foreground" role="status">
               <span>{loadError}</span>
               {supabaseConfigured && (
                 <Button
@@ -789,8 +836,7 @@ export function GameClient() {
 
           <p className="sr-only" aria-live="polite">{announcement}</p>
 
-          {keyboardVisible && (
-            <div className={cn("kotoba-keyboard mx-auto mt-6 flex w-full max-w-[486px] flex-col gap-[7px] transition-opacity duration-150 motion-reduce:transition-none max-[700px]:mt-[19px] max-[700px]:gap-[6px]", loading && "opacity-55")} role="group" aria-label="On-screen keyboard" aria-busy={loading}>
+          <div className={cn("kotoba-keyboard mx-auto mt-3 flex w-full max-w-[486px] flex-col gap-[7px] transition-opacity duration-150 motion-reduce:transition-none max-[700px]:mt-[9.5px] max-[700px]:gap-[6px]", loading && "opacity-55")} role="group" aria-label="On-screen keyboard" aria-busy={loading}>
               {KEY_ROWS.map((row, rowIndex) => (
                 <div className="flex justify-center gap-[6px] max-[850px]:gap-1 max-[700px]:gap-[clamp(3px,1.1vw,5px)] max-[370px]:gap-[3px]" key={rowIndex}>
                   {rowIndex === 2 && (
@@ -833,8 +879,7 @@ export function GameClient() {
                   )}
                 </div>
               ))}
-            </div>
-          )}
+          </div>
 
           {submitting && <p className="sr-only" role="status">Checking your word…</p>}
           {gameOver && !isExhausted && (
@@ -876,6 +921,7 @@ export function GameClient() {
               </Button>
             </div>
           )}
+          </div>
         </section>
 
         <aside className="kotoba-sidebar flex flex-col gap-5 pt-[17px] max-[700px]:gap-4 max-[700px]:pt-0" aria-label="Puzzle notes">
@@ -950,27 +996,92 @@ export function GameClient() {
           <DialogHeader className="gap-2">
             <div className="flex items-start justify-between gap-4">
               <div>
-                <p className="m-0 text-[9px] leading-[1.5] font-bold tracking-[.16em] text-muted-foreground uppercase">{dialog === "stats" ? "YOUR NOTEBOOK" : dialog === "result" ? (puzzleMode === "archive" ? "ARCHIVE RESULT" : "DAILY RESULT") : "THE RULES"}</p>
+                <p className="m-0 text-[9px] leading-[1.5] font-bold tracking-[.16em] text-muted-foreground uppercase">{dialog === "stats" ? "YOUR NOTEBOOK" : dialog === "result" ? (puzzleMode === "archive" ? "ARCHIVE RESULT" : "DAILY RESULT") : dialog === "settings" ? "PREFERENCES" : "THE RULES"}</p>
                 <DialogTitle className="mt-[6px] block font-kotoba-serif text-[25px] leading-normal font-normal tracking-[-.035em] text-foreground">
                   {dialog === "stats"
                     ? "Your word history"
                     : dialog === "result"
                       ? status === "won" ? "A word well met." : puzzleMode === "archive" ? "One for the next archive." : "Another word tomorrow."
-                      : "How to play"}
+                      : dialog === "settings" ? "Settings" : "How to play"}
                 </DialogTitle>
               </div>
               <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-foreground" aria-label="Close dialog" onClick={() => setDialog(null)}>
                 <X />
               </Button>
             </div>
-            <DialogDescription className="text-[11px] leading-[1.5] text-muted-foreground">
+            <DialogDescription className={cn("text-[11px] leading-[1.5] text-muted-foreground", dialog === "result" && "kotoba-result-dialog-description")}>
               {dialog === "stats"
                 ? user ? "A private tally, synced to your account." : "A private tally, kept on this device."
                 : dialog === "result"
                   ? "The board is yours to share if you like."
-                  : "Six guesses to find a five-letter word, refreshed at midnight UTC."}
+                  : dialog === "settings"
+                    ? "Set the way Kotoba looks and feels."
+                    : "Six guesses to find a five-letter word, refreshed at midnight UTC."}
             </DialogDescription>
           </DialogHeader>
+
+          {dialog === "settings" && (
+            <div className="flex flex-col gap-[13px] pt-[7px]">
+              <div className="flex items-center justify-between gap-4">
+                <div className="flex flex-col gap-[3px]">
+                  <span className="text-xs font-medium text-foreground">Appearance</span>
+                  <span className="text-[10px] text-muted-foreground">Switch between light and dark</span>
+                </div>
+                <ThemeToggle />
+              </div>
+              <Separator className="bg-border" />
+              <div className="flex items-center justify-between gap-4">
+                <div className="flex flex-col gap-[3px]">
+                  <span className="text-xs font-medium text-foreground">Sound</span>
+                  <span className="text-[10px] text-muted-foreground">Tile and win sounds</span>
+                </div>
+                <Toggle
+                  className="size-[38px] text-muted-foreground hover:text-foreground"
+                  pressed={soundEnabled}
+                  onPressedChange={setSoundEnabled}
+                  aria-label={soundEnabled ? "Mute sound" : "Turn sound on"}
+                  title={soundEnabled ? "Mute sound" : "Turn sound on"}
+                >
+                  {soundEnabled ? <Volume2 aria-hidden="true" /> : <VolumeX aria-hidden="true" />}
+                </Toggle>
+              </div>
+              <div className="flex items-center justify-between gap-4 max-[700px]:hidden">
+                <div className="flex flex-col gap-[3px]">
+                  <span className="text-xs font-medium text-foreground">On-screen keyboard</span>
+                  <span className="text-[10px] text-muted-foreground">Show or hide the letter keys</span>
+                </div>
+                <Toggle
+                  className="size-[38px] text-muted-foreground hover:text-foreground"
+                  pressed={keyboardVisible}
+                  onPressedChange={setKeyboardVisible}
+                  aria-label={keyboardVisible ? "Hide on-screen keyboard" : "Show on-screen keyboard"}
+                  title={keyboardVisible ? "Hide on-screen keyboard" : "Show on-screen keyboard"}
+                >
+                  {keyboardVisible ? <Keyboard aria-hidden="true" /> : <KeyboardOff aria-hidden="true" />}
+                </Toggle>
+              </div>
+              <div className="hidden items-center justify-between gap-4 max-[700px]:flex">
+                <div className="flex flex-col gap-[3px]">
+                  <span className="text-xs font-medium text-foreground">On-screen keyboard</span>
+                  <span className="text-[10px] text-muted-foreground">Always open on mobile</span>
+                </div>
+                <Keyboard aria-hidden="true" className="size-5 text-muted-foreground" />
+              </div>
+              <Separator className="bg-border" />
+              <Button variant="outline" className="min-h-[40px] w-full justify-between" onClick={() => setDialog("stats")}>
+                <span className="inline-flex items-center gap-2"><BarChart3 aria-hidden="true" /> Your statistics</span>
+                <ArrowRight aria-hidden="true" />
+              </Button>
+              <a
+                href="https://github.com/aswanth6000/kotoba"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center justify-between border-t border-border pt-3 text-[11px] text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                Source on GitHub <ArrowRight className="size-3 -rotate-45" aria-hidden="true" />
+              </a>
+            </div>
+          )}
 
           {dialog === "help" && (
             <div className="flex flex-col gap-[17px] pt-[7px]">
@@ -1064,30 +1175,56 @@ export function GameClient() {
           )}
 
           {dialog === "result" && (
-            <div className="flex flex-col gap-[17px] pt-[7px]">
-              <div className="flex items-center gap-[14px]">
+            <div className="kotoba-result-dialog-body flex flex-col gap-[17px] pt-[7px]">
+              <div className="kotoba-result-summary flex items-center gap-[14px]">
                 <div className="grid size-[42px] place-items-center rounded-full border border-border text-primary [&_svg]:size-[17px]" aria-hidden="true">{status === "won" ? <Check /> : <X />}</div>
                 <div>
                   <p className="m-0 mb-[3px] text-[8px] font-bold tracking-[.15em] text-muted-foreground">{status === "won" ? "FOUND IN " + guesses.length + (guesses.length === 1 ? " GUESS" : " GUESSES") : "BETTER LUCK NEXT TIME"}</p>
                   <p className="m-0 font-kotoba-serif text-[26px] tracking-[.11em] text-foreground">{answer?.toUpperCase() ?? "—"}</p>
                 </div>
               </div>
-              <div className="flex flex-col gap-1" aria-label="Your guess pattern">
-                {guesses.map((row, index) => (
-                  <div className="flex gap-1" key={index}>
-                    {row.marks.map((mark, tileIndex) => (
-                      <span className={cn("size-[17px] rounded-[4px]", tileMarkClass(mark))} key={tileIndex} aria-label={mark} />
-                    ))}
+              <div className="kotoba-result-share-preview mx-auto w-full max-w-[240px] overflow-hidden rounded-[9px] border border-border bg-background shadow-sm">
+                {shareCard ? (
+                  <Image
+                    src={shareCard.previewUrl}
+                    alt={`Spoiler-free ${puzzleMode === "archive" ? "archive" : "daily"} result card for ${dateLabel(puzzleDate)}, score ${status === "won" ? guesses.length : "X"} of 6.`}
+                    width={1080}
+                    height={1350}
+                    unoptimized
+                    className="block h-auto w-full"
+                  />
+                ) : (
+                  <div className="grid aspect-[4/5] place-content-center justify-items-center gap-3 px-5 text-center" role="status" aria-live="polite">
+                    {shareCardLoading ? <LoaderCircle className="size-5 animate-spin text-primary" aria-hidden="true" /> : <Share2 className="size-5 text-muted-foreground" aria-hidden="true" />}
+                    <span className="text-[10px] leading-[1.5] text-muted-foreground">
+                      {shareCardLoading ? "Preparing your share card…" : "The image preview is unavailable."}
+                    </span>
                   </div>
-                ))}
+                )}
               </div>
-              <div className="flex items-center justify-between border-t border-border pt-3">
-                <span className="text-[9px] tracking-[.12em] text-muted-foreground">NEXT WORD IN</span>
-                <strong className="text-base font-medium tracking-[.06em] text-foreground tabular-nums">{nextResetAt ? countdownLabel(remaining) : "— — : — — : — —"}</strong>
+              {shareCardError && <p className="m-0 text-[10px] leading-[1.5] text-muted-foreground" role="status">{shareCardError}</p>}
+              <div className="kotoba-result-countdown flex items-center justify-between border-t border-border pt-3">
+                <span className="text-[9px] tracking-[.12em] text-muted-foreground">{puzzleMode === "archive" ? "ARCHIVE RESULT" : "NEXT WORD IN"}</span>
+                {puzzleMode === "archive" ? (
+                  <strong className="text-[11px] font-medium tracking-[.06em] text-foreground">{dateLabel(puzzleDate)}</strong>
+                ) : (
+                  <strong className="text-base font-medium tracking-[.06em] text-foreground tabular-nums">{nextResetAt ? countdownLabel(remaining) : "— — : — — : — —"}</strong>
+                )}
               </div>
-              <Button className="min-h-10 w-full bg-primary text-primary-foreground hover:bg-primary-hover hover:text-primary-foreground" onClick={() => void handleShare()}>
-                Share your result <ArrowRight data-icon="inline-end" />
-              </Button>
+              <div className="flex flex-col gap-2">
+                <Button className="min-h-10 w-full bg-primary text-primary-foreground hover:bg-primary-hover hover:text-primary-foreground" onClick={() => void handleShare()} disabled={shareCardLoading}>
+                  {shareCardLoading ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : <Share2 aria-hidden="true" />}
+                  Share result
+                </Button>
+                <div className="grid grid-cols-2 gap-2">
+                  <Button variant="outline" className="min-h-10" onClick={() => void handleCopyResult()}>
+                    <Copy aria-hidden="true" /> Copy text
+                  </Button>
+                  <Button variant="outline" className="min-h-10" onClick={handleSaveShareCard} disabled={!shareCard}>
+                    <Download aria-hidden="true" /> Save image
+                  </Button>
+                </div>
+              </div>
             </div>
           )}
         </DialogContent>
