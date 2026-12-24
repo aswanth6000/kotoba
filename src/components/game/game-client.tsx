@@ -47,6 +47,7 @@ import {
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
@@ -630,6 +631,20 @@ export function GameClient() {
                   <BarChart3 aria-hidden="true" /> Your statistics
                 </DropdownMenuItem>
               </DropdownMenuGroup>
+              <DropdownMenuSeparator className="my-1 bg-border" />
+              <DropdownMenuItem
+                render={
+                  <a
+                    href="https://github.com/aswanth6000/kotoba"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label="Open Kotoba source on GitHub in a new tab"
+                  />
+                }
+                className="cursor-pointer gap-2 px-2.5 py-1.5 text-[11px]"
+              >
+                Source on GitHub <ArrowRight className="ml-auto size-3 -rotate-45" aria-hidden="true" />
+              </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
           <div className="ml-2 flex min-h-[38px] items-center border-l border-border pl-[13px] max-[700px]:ml-[3px] max-[700px]:pl-[6px] max-[370px]:ml-1 max-[370px]:min-h-7 max-[370px]:pl-1">
