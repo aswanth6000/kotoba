@@ -356,6 +356,10 @@
 }
 
 @media (max-width: 700px) {
+  .kotoba-enter-submit-enabled .kotoba-enter-key {
+    display: none;
+  }
+
   .kotoba-header {
     min-height: 52px;
     flex: none;

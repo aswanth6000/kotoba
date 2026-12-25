@@ -8,6 +8,7 @@ import {
   BarChart3,
   Check,
   CircleHelp,
+  CornerDownLeft,
   Copy,
   Delete,
   History,
@@ -156,6 +157,8 @@ export function GameClient() {
   const storedSessionId = useGameStore((state) => state.sessionId);
   const soundEnabled = useGameStore((state) => state.soundEnabled);
   const setSoundEnabled = useGameStore((state) => state.setSoundEnabled);
+  const enterToSubmit = useGameStore((state) => state.enterToSubmit);
+  const setEnterToSubmit = useGameStore((state) => state.setEnterToSubmit);
   const practiceGames = useGameStore((state) => state.practiceGames);
   const archiveGames = useGameStore((state) => state.archiveGames);
   const completedDays = useGameStore((state) => state.completedDays);
@@ -522,7 +525,8 @@ export function GameClient() {
       if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
       if (event.key === "Enter") {
         event.preventDefault();
-        pressKey("ENTER");
+        const isMobileViewport = window.matchMedia("(max-width: 700px)").matches;
+        if (!isMobileViewport || enterToSubmit) pressKey("ENTER");
       } else if (event.key === "Backspace") {
         event.preventDefault();
         pressKey("BACKSPACE");
@@ -532,7 +536,7 @@ export function GameClient() {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [dialog, pressKey]);
+  }, [dialog, enterToSubmit, pressKey]);
 
   const getShareResultInput = useCallback((): ShareResultInput => ({
     puzzleDate,
@@ -641,7 +645,7 @@ export function GameClient() {
   const initialLoading = loading && !puzzleDate;
 
   return (
-    <main data-mode={puzzleMode} className={cn("kotoba-page mx-auto flex w-full max-w-[1200px] flex-1 flex-col px-[clamp(20px,5.2vw,70px)] max-[700px]:px-[clamp(16px,5vw,26px)] max-[370px]:px-[14px]", !keyboardVisible && "kotoba-keyboard-hidden")}>
+    <main data-mode={puzzleMode} className={cn("kotoba-page mx-auto flex w-full max-w-[1200px] flex-1 flex-col px-[clamp(20px,5.2vw,70px)] max-[700px]:px-[clamp(16px,5vw,26px)] max-[370px]:px-[14px]", !keyboardVisible && "kotoba-keyboard-hidden", enterToSubmit && "kotoba-enter-submit-enabled")}>
       <header className="kotoba-header flex min-h-[78px] items-center justify-between border-b border-border max-[700px]:min-h-[68px]">
         <div className="flex items-center gap-3 max-[700px]:gap-[9px]" role="img" aria-label="Kotoba daily word game">
           <Image
@@ -842,7 +846,7 @@ export function GameClient() {
                   {rowIndex === 2 && (
                     <button
                       type="button"
-                      className={cn(keyboardKeyBaseClasses, keyboardActionClasses)}
+                      className={cn("kotoba-enter-key", keyboardKeyBaseClasses, keyboardActionClasses)}
                       aria-label="Submit guess"
                       disabled={gameOver || submitting || loading}
                       onClick={() => pressKey("ENTER")}
@@ -1066,6 +1070,23 @@ export function GameClient() {
                   <span className="text-[10px] text-muted-foreground">Always open on mobile</span>
                 </div>
                 <Keyboard aria-hidden="true" className="size-5 text-muted-foreground" />
+              </div>
+              <div className="flex items-center justify-between gap-4">
+                <div className="flex flex-col gap-[3px]">
+                  <span className="text-xs font-medium text-foreground">Enter key submits</span>
+                  <span className="text-[10px] text-muted-foreground">
+                    {enterToSubmit ? "On mobile, Enter submits and hides the on-screen key." : "Keep the on-screen Enter key on mobile."}
+                  </span>
+                </div>
+                <Toggle
+                  className="size-[38px] text-muted-foreground hover:text-foreground"
+                  pressed={enterToSubmit}
+                  onPressedChange={setEnterToSubmit}
+                  aria-label="Use Enter to submit"
+                  title="Use Enter to submit"
+                >
+                  <CornerDownLeft aria-hidden="true" />
+                </Toggle>
               </div>
               <Separator className="bg-border" />
               <Button variant="outline" className="min-h-[40px] w-full justify-between" onClick={() => setDialog("stats")}>

@@ -24,6 +24,7 @@ type GameStore = {
   hydrated: boolean;
   sessionId: string | null;
   soundEnabled: boolean;
+  enterToSubmit: boolean;
   stats: PlayerStats;
   completedDays: Record<string, Completion>;
   practiceGames: Record<string, GameSnapshot>;
@@ -31,6 +32,7 @@ type GameStore = {
   setHydrated: (value: boolean) => void;
   getSessionId: () => string;
   setSoundEnabled: (value: boolean) => void;
+  setEnterToSubmit: (value: boolean) => void;
   savePracticeGame: (date: string, snapshot: GameSnapshot) => void;
   saveArchiveGame: (date: string, snapshot: GameSnapshot) => void;
   mergeSyncedProgress: (progress: SyncedProgress[]) => void;
@@ -101,6 +103,7 @@ export const useGameStore = create<GameStore>()(
       hydrated: false,
       sessionId: null,
       soundEnabled: true,
+      enterToSubmit: false,
       stats: emptyStats,
       completedDays: {},
       practiceGames: {},
@@ -114,6 +117,7 @@ export const useGameStore = create<GameStore>()(
         return nextId;
       },
       setSoundEnabled: (soundEnabled) => set({ soundEnabled }),
+      setEnterToSubmit: (enterToSubmit) => set({ enterToSubmit }),
       savePracticeGame: (date, snapshot) =>
         set((state) => ({ practiceGames: { ...state.practiceGames, [date]: snapshot } })),
       saveArchiveGame: (date, snapshot) =>
@@ -156,6 +160,7 @@ export const useGameStore = create<GameStore>()(
       partialize: (state) => ({
         sessionId: state.sessionId,
         soundEnabled: state.soundEnabled,
+        enterToSubmit: state.enterToSubmit,
         stats: state.stats,
         completedDays: state.completedDays,
         practiceGames: state.practiceGames,
