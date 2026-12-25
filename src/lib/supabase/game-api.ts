@@ -19,10 +19,10 @@ export type ArchiveProgress = {
   mode: "daily" | "archive";
 };
 
-async function invoke<T>(body: Record<string, string>, options: { timeout?: number } = {}) {
+async function invoke<T>(body: Record<string, string>) {
   const client = getSupabaseClient();
   if (!client) throw new Error("Supabase is not configured.");
-  const { data, error } = await client.functions.invoke("daily-wordle", { body, ...options });
+  const { data, error } = await client.functions.invoke("daily-wordle", { body });
   if (error) throw new Error("The daily word service is unavailable.");
   if (data?.error) throw new Error(data.error);
   return data as T;
@@ -37,7 +37,7 @@ export function getGame(sessionId: string, mode: "daily" | "archive", puzzleDate
 }
 
 export function sendGuess(sessionId: string, guess: string, mode: "daily" | "archive", puzzleDate: string) {
-  return invoke<GuessResponse>({ action: "guess", sessionId, guess, mode, puzzleDate }, { timeout: 10_000 });
+  return invoke<GuessResponse>({ action: "guess", sessionId, guess, mode, puzzleDate });
 }
 
 export function getArchiveDays(sessionId: string, page: number) {

@@ -3,7 +3,6 @@ export type TileMark = "correct" | "present" | "absent";
 export type GuessRow = {
   word: string;
   marks: TileMark[];
-  pending?: boolean;
 };
 
 export type GameStatus = "in_progress" | "won" | "lost";
@@ -43,7 +42,6 @@ export function keyboardMarks(guesses: GuessRow[]) {
   const rank: Record<TileMark, number> = { absent: 1, present: 2, correct: 3 };
   const result: Record<string, TileMark> = {};
   for (const row of guesses) {
-    if (row.pending) continue;
     row.word.split("").forEach((letter, index) => {
       const mark = row.marks[index];
       if (!result[letter] || rank[mark] > rank[result[letter]]) result[letter] = mark;

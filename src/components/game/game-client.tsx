@@ -258,9 +258,6 @@ export function GameClient() {
   const puzzleRequestRef = useRef(0);
   const syncedUserRef = useRef<string | null>(null);
   const shareCardUrlRef = useRef<string | null>(null);
-  const submissionInFlightRef = useRef(false);
-  const shakeTimeoutRef = useRef<number | null>(null);
-  const shakeFrameRef = useRef<number | null>(null);
   const gameOver = status !== "in_progress" || isExhausted;
   const keyboard = useMemo(() => keyboardMarks(guesses), [guesses]);
   const shareCardKey = dialog === "result" && status !== "in_progress" && puzzleDate && guesses.length > 0
@@ -270,25 +267,6 @@ export function GameClient() {
   const shareCard = currentShareCardState?.status === "ready" ? currentShareCardState : null;
   const shareCardLoading = shareCardKey !== null && currentShareCardState === null;
   const shareCardError = currentShareCardState?.status === "error" ? currentShareCardState.message : null;
-
-  const triggerShake = useCallback(() => {
-    if (shakeFrameRef.current !== null) window.cancelAnimationFrame(shakeFrameRef.current);
-    if (shakeTimeoutRef.current !== null) window.clearTimeout(shakeTimeoutRef.current);
-    setShake(false);
-    shakeFrameRef.current = window.requestAnimationFrame(() => {
-      shakeFrameRef.current = null;
-      setShake(true);
-      shakeTimeoutRef.current = window.setTimeout(() => {
-        setShake(false);
-        shakeTimeoutRef.current = null;
-      }, 520);
-    });
-  }, []);
-
-  useEffect(() => () => {
-    if (shakeFrameRef.current !== null) window.cancelAnimationFrame(shakeFrameRef.current);
-    if (shakeTimeoutRef.current !== null) window.clearTimeout(shakeTimeoutRef.current);
-  }, []);
 
   const openArchive = useCallback(() => {
     setArchiveSessionId(getSessionId());
@@ -440,16 +418,16 @@ export function GameClient() {
   }, [recordCompletion, saveArchiveGame, soundEnabled]);
 
   const submitGuess = useCallback(async () => {
-    if (loading || submitting || submissionInFlightRef.current || gameOver) return;
+    if (loading || submitting || gameOver) return;
     if (input.length !== 5) {
-      triggerShake();
+      setShake(true);
+      window.setTimeout(() => setShake(false), 520);
       toast("A guess needs five letters.");
       return;
     }
 
     const guess = input.toLowerCase();
     playSubmit(soundEnabled);
-    submissionInFlightRef.current = true;
     setSubmitting(true);
     setLoadError(null);
 
@@ -477,32 +455,19 @@ export function GameClient() {
       );
       playReveal(soundEnabled, row.marks);
       if (nextStatus !== "in_progress") completeGame(snapshot, puzzleDate, puzzleMode);
-      submissionInFlightRef.current = false;
       setSubmitting(false);
       return;
     }
 
-    const requestId = puzzleRequestRef.current;
-    const previousGuesses = guesses;
-    setGuesses([...previousGuesses, { word: guess, marks: [], pending: true }]);
-    setRevealingRowIndex(previousGuesses.length);
-    setInput("");
-
     try {
       const response = await sendGuess(getSessionId(), guess, puzzleMode, puzzleDate);
-      if (requestId !== puzzleRequestRef.current) return;
       if (!response.accepted) {
-        setGuesses(previousGuesses);
-        setRevealingRowIndex(null);
-        setInput(guess);
         if (response.code === "invalid-word") {
-          triggerShake();
-          toast("Not in word list");
+          toast("That word isn't in today's list.");
         } else if (response.code === "invalid-length") {
           toast("A guess needs five letters.");
         } else {
           const daily = await getGame(getSessionId(), puzzleMode, puzzleDate);
-          if (requestId !== puzzleRequestRef.current) return;
           applySnapshot(daily, daily.puzzleDate, false, puzzleMode, daily.nextResetAt, daily.exhausted ?? false);
           if (daily.status !== "in_progress") toast("This puzzle is already complete.");
         }
@@ -515,9 +480,6 @@ export function GameClient() {
         answer: response.answer ?? null,
       };
       const newRow = snapshot.guesses[snapshot.guesses.length - 1];
-      if (!newRow || snapshot.guesses.length !== previousGuesses.length + 1) {
-        throw new Error("The game service returned an incomplete guess.");
-      }
       if (newRow) setRevealingRowIndex(snapshot.guesses.length - 1);
       setGuesses(snapshot.guesses);
       setStatus(snapshot.status);
@@ -532,48 +494,11 @@ export function GameClient() {
       if (newRow) playReveal(soundEnabled, newRow.marks);
       if (snapshot.status !== "in_progress") completeGame(snapshot, puzzleDate, puzzleMode);
     } catch {
-      if (requestId !== puzzleRequestRef.current) return;
-
-      let latestGame: Awaited<ReturnType<typeof getGame>> | null = null;
-      try {
-        latestGame = await getGame(getSessionId(), puzzleMode, puzzleDate);
-      } catch {
-        // The service may be offline; keep the draft available for a retry.
-      }
-
-      if (requestId !== puzzleRequestRef.current) return;
-      if (latestGame && latestGame.guesses.length > previousGuesses.length) {
-        const snapshot: GameSnapshot = {
-          guesses: latestGame.guesses,
-          status: latestGame.status,
-          answer: latestGame.answer ?? null,
-        };
-        const newRow = snapshot.guesses[snapshot.guesses.length - 1];
-        setGuesses(snapshot.guesses);
-        setStatus(snapshot.status);
-        setAnswer(snapshot.answer ?? null);
-        setInput("");
-        setLoadError(null);
-        if (newRow) {
-          setRevealingRowIndex(snapshot.guesses.length - 1);
-          setAnnouncement(
-            "Guess " + snapshot.guesses.length + ": " + newRow.word.toUpperCase() + ". " + newRow.marks.join(", ") + ".",
-          );
-          playReveal(soundEnabled, newRow.marks);
-        }
-        if (puzzleMode === "archive") saveArchiveGame(puzzleDate, snapshot);
-        if (snapshot.status !== "in_progress") completeGame(snapshot, puzzleDate, puzzleMode);
-      } else {
-        setGuesses(previousGuesses);
-        setRevealingRowIndex(null);
-        setInput(guess);
-        setLoadError("Connection paused. Your guess is still here; try again when you're back online.");
-      }
+      setLoadError("Connection paused. Your guess is still here; try again when you're back online.");
     } finally {
-      submissionInFlightRef.current = false;
       setSubmitting(false);
     }
-  }, [applySnapshot, completeGame, gameOver, getSessionId, guesses, input, loading, puzzleDate, puzzleMode, saveArchiveGame, savePracticeGame, soundEnabled, submitting, triggerShake]);
+  }, [applySnapshot, completeGame, gameOver, getSessionId, guesses, input, loading, puzzleDate, puzzleMode, saveArchiveGame, savePracticeGame, soundEnabled, submitting]);
 
   const pressKey = useCallback((key: string) => {
     if (key === "ENTER") {
@@ -600,7 +525,8 @@ export function GameClient() {
       if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
       if (event.key === "Enter") {
         event.preventDefault();
-        pressKey("ENTER");
+        const isMobileViewport = window.matchMedia("(max-width: 700px)").matches;
+        if (!isMobileViewport || enterToSubmit) pressKey("ENTER");
       } else if (event.key === "Backspace") {
         event.preventDefault();
         pressKey("BACKSPACE");
@@ -610,7 +536,7 @@ export function GameClient() {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [dialog, pressKey]);
+  }, [dialog, enterToSubmit, pressKey]);
 
   const getShareResultInput = useCallback((): ShareResultInput => ({
     puzzleDate,
@@ -913,16 +839,6 @@ export function GameClient() {
           </motion.div>
 
           <p className="sr-only" aria-live="polite">{announcement}</p>
-
-          {!gameOver && !loading && (
-            <p className="kotoba-turn-hint" aria-live="polite">
-              {submitting
-                ? "Checking your guess…"
-                : attemptsUsed === 0
-                  ? "Enter a five-letter word using the keyboard below."
-                  : "Guess " + (attemptsUsed + 1) + " of 6 · enter another five-letter word."}
-            </p>
-          )}
 
           <div className={cn("kotoba-keyboard mx-auto mt-3 flex w-full max-w-[486px] flex-col gap-[7px] transition-opacity duration-150 motion-reduce:transition-none max-[700px]:mt-[9.5px] max-[700px]:gap-[6px]", loading && "opacity-55")} role="group" aria-label="On-screen keyboard" aria-busy={loading}>
               {KEY_ROWS.map((row, rowIndex) => (
