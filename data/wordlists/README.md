@@ -5,6 +5,17 @@ ASCII words are deduplicated, sorted, and split into one file per word length in
 [`by-length/`](by-length/). See [`manifest.json`](manifest.json) for the exact
 word counts and SHA-256 hashes.
 
+The game ships [`/public/kotoba-guesses-5-14478.txt`](../../public/kotoba-guesses-5-14478.txt)
+as its five-letter validation list. Rebuild it from the current snapshots with:
+
+```sh
+python3 scripts/build_wordlists.py
+python3 scripts/emit_client_wordlist.py
+```
+
+The emitter checks that the deduplicated list still has 14,478 words. If that
+count changes, review the list and update its versioned filename before release.
+
 ## Use the lists
 
 - `by-length/wordnik_enable_union/5.txt` is the broad five-letter validation
@@ -29,8 +40,10 @@ corpora contain obscure, archaic, and technical terms. Review and curate a
 separate answer pool for a player-facing daily puzzle.
 
 The Kaggle headwords are stored separately because Kaggle reports the dataset's
-license as `Unknown`. Treat that snapshot as local research data until you
-confirm the rights to use or redistribute it.
+license as `Unknown`. The shipped five-letter list includes words from the full
+source union; see [`SOURCES.md`](SOURCES.md) and
+[`/public/kotoba-wordlist-sources.txt`](../../public/kotoba-wordlist-sources.txt)
+for source notes.
 
 To rebuild from the stored snapshots, run:
 
@@ -46,4 +59,4 @@ required to rebuild the grouped files.
 ## Licensing and provenance
 
 See [`SOURCES.md`](SOURCES.md) for source links, licensing notes, and suitability
-details. Keep each source's terms with its data if you redistribute the dataset.
+details. The runtime list also has a public source and license notice.

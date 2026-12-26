@@ -12,6 +12,9 @@ const ARCHIVE_PAGE_SIZE = 30;
 const ARCHIVE_BACKFILL_DAYS = 30;
 const DAILY_SCHEDULE_COUNT = ANSWER_COUNT - ARCHIVE_BACKFILL_DAYS;
 const EPOCH = Deno.env.get("DAILY_PUZZLE_EPOCH") ?? "2026-12-24";
+const USER_CACHE_TTL_MS = 60_000;
+const USER_CACHE_MAX_SIZE = 200;
+const userCache = new Map<string, { userId: string; expiresAt: number }>();
 
 type GameMode = "daily" | "archive";
 type SavedGame = {
@@ -69,10 +72,30 @@ function tokenRole(token: string): string | null {
   }
 }
 
+function tokenExpiresAt(token: string): number | null {
+  try {
+    const payload = token.split(".")[1];
+    if (!payload) return null;
+    const base64 = payload.replace(/-/g, "+").replace(/_/g, "/");
+    const decoded = atob(base64.padEnd(Math.ceil(base64.length / 4) * 4, "="));
+    const expiresAt = JSON.parse(decoded).exp;
+    return typeof expiresAt === "number" && Number.isFinite(expiresAt)
+      ? expiresAt * 1000
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 async function authenticatedUserId(request: Request, projectUrl: string, publicKey: string) {
   const header = request.headers.get("Authorization");
   const token = header?.match(/^Bearer\s+(.+)$/i)?.[1];
   if (!token || tokenRole(token) !== "authenticated") return null;
+
+  const now = Date.now();
+  const cached = userCache.get(token);
+  if (cached && cached.expiresAt > now) return cached.userId;
+  if (cached) userCache.delete(token);
 
   const authClient = createClient(projectUrl, publicKey, {
     auth: { persistSession: false, autoRefreshToken: false },
@@ -80,6 +103,21 @@ async function authenticatedUserId(request: Request, projectUrl: string, publicK
   });
   const { data, error } = await authClient.auth.getUser(token);
   if (error || !data.user) throw new Error("Your sign-in session expired. Please sign in again.");
+
+  const storedAt = Date.now();
+  for (const [cachedToken, value] of userCache) {
+    if (value.expiresAt <= storedAt) userCache.delete(cachedToken);
+  }
+  while (userCache.size >= USER_CACHE_MAX_SIZE) {
+    const oldestToken = userCache.keys().next().value;
+    if (!oldestToken) break;
+    userCache.delete(oldestToken);
+  }
+  const expiresAt = Math.min(
+    storedAt + USER_CACHE_TTL_MS,
+    tokenExpiresAt(token) ?? storedAt + USER_CACHE_TTL_MS,
+  );
+  if (expiresAt > storedAt) userCache.set(token, { userId: data.user.id, expiresAt });
   return data.user.id;
 }
 

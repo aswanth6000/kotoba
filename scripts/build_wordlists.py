@@ -140,7 +140,10 @@ def read_wordnik(path: Path) -> list[str]:
 
 def read_enable(path: Path) -> list[str]:
     payload = json.loads(path.read_text(encoding="utf-8"))
-    by_length = payload["words"]
+    # Puzzle Cottage renamed this field to `mawords`; accept both snapshots.
+    by_length = payload.get("words", payload.get("mawords"))
+    if by_length is None:
+        raise RuntimeError("ENABLE JSON has no words or mawords field")
     if isinstance(by_length, dict):
         return [word for bucket in by_length.values() for word in bucket]
     return list(by_length)

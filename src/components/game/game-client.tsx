@@ -52,6 +52,7 @@ import { cn } from "@/lib/utils";
 import { useGameStore } from "@/lib/game-store";
 import { keyboardMarks, scoreGuess, type GameSnapshot, type GameStatus, type GuessRow, type TileMark } from "@/lib/game";
 import { copyShareResultText, createShareResultCard, createShareResultText, type ShareResultInput } from "@/lib/share-result";
+import { loadGuessWords } from "@/lib/guess-words";
 import { getGame, sendGuess, syncProgress } from "@/lib/supabase/game-api";
 import { getSupabaseClient, supabaseConfigured } from "@/lib/supabase/client";
 import { playKey, playReveal, playSubmit, playWin } from "@/lib/sound";
@@ -256,6 +257,10 @@ export function GameClient() {
   const [announcement, setAnnouncement] = useState("");
   const resettingRef = useRef(false);
   const puzzleRequestRef = useRef(0);
+  const submissionInFlightRef = useRef(false);
+  const guessWordsRef = useRef<Set<string> | null>(null);
+  const shakeTimeoutRef = useRef<number | null>(null);
+  const shakeFrameRef = useRef<number | null>(null);
   const syncedUserRef = useRef<string | null>(null);
   const shareCardUrlRef = useRef<string | null>(null);
   const gameOver = status !== "in_progress" || isExhausted;
@@ -267,6 +272,20 @@ export function GameClient() {
   const shareCard = currentShareCardState?.status === "ready" ? currentShareCardState : null;
   const shareCardLoading = shareCardKey !== null && currentShareCardState === null;
   const shareCardError = currentShareCardState?.status === "error" ? currentShareCardState.message : null;
+
+  const triggerShake = useCallback(() => {
+    if (shakeFrameRef.current !== null) window.cancelAnimationFrame(shakeFrameRef.current);
+    if (shakeTimeoutRef.current !== null) window.clearTimeout(shakeTimeoutRef.current);
+    setShake(false);
+    shakeFrameRef.current = window.requestAnimationFrame(() => {
+      shakeFrameRef.current = null;
+      setShake(true);
+      shakeTimeoutRef.current = window.setTimeout(() => {
+        setShake(false);
+        shakeTimeoutRef.current = null;
+      }, 520);
+    });
+  }, []);
 
   const openArchive = useCallback(() => {
     setArchiveSessionId(getSessionId());
@@ -325,6 +344,26 @@ export function GameClient() {
 
   useEffect(() => {
     void useGameStore.persist.rehydrate();
+  }, []);
+
+  useEffect(() => {
+    if (!supabaseConfigured) return;
+    let active = true;
+    void loadGuessWords()
+      .then((words) => {
+        if (active) guessWordsRef.current = words;
+      })
+      .catch(() => {
+        // The server still validates guesses when the local list is unavailable.
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => () => {
+    if (shakeFrameRef.current !== null) window.cancelAnimationFrame(shakeFrameRef.current);
+    if (shakeTimeoutRef.current !== null) window.clearTimeout(shakeTimeoutRef.current);
   }, []);
 
   useEffect(() => {
@@ -418,56 +457,80 @@ export function GameClient() {
   }, [recordCompletion, saveArchiveGame, soundEnabled]);
 
   const submitGuess = useCallback(async () => {
-    if (loading || submitting || gameOver) return;
+    if (loading || submitting || submissionInFlightRef.current || gameOver) return;
     if (input.length !== 5) {
-      setShake(true);
-      window.setTimeout(() => setShake(false), 520);
+      triggerShake();
       toast("A guess needs five letters.");
       return;
     }
 
     const guess = input.toLowerCase();
+    const words = guessWordsRef.current;
+    if (supabaseConfigured && words && !words.has(guess)) {
+      triggerShake();
+      toast("Not in word list");
+      return;
+    }
+
     playSubmit(soundEnabled);
+    submissionInFlightRef.current = true;
     setSubmitting(true);
     setLoadError(null);
 
     if (!supabaseConfigured) {
-      const row: GuessRow = { word: guess, marks: scoreGuess(guess, PREVIEW_ANSWER.toLowerCase()) };
-      const nextGuesses = [...guesses, row];
-      const nextStatus: GameStatus = guess === PREVIEW_ANSWER.toLowerCase()
-        ? "won"
-        : nextGuesses.length === MAX_GUESSES
-          ? "lost"
-          : "in_progress";
-      const snapshot: GameSnapshot = {
-        guesses: nextGuesses,
-        status: nextStatus,
-        answer: nextStatus === "in_progress" ? null : PREVIEW_ANSWER.toLowerCase(),
-      };
-      setRevealingRowIndex(nextGuesses.length - 1);
-      setGuesses(nextGuesses);
-      setStatus(nextStatus);
-      setAnswer(snapshot.answer ?? null);
-      setInput("");
-      savePracticeGame(puzzleDate, snapshot);
-      setAnnouncement(
-        "Guess " + nextGuesses.length + ": " + row.word.toUpperCase() + ". " + row.marks.join(", ") + ".",
-      );
-      playReveal(soundEnabled, row.marks);
-      if (nextStatus !== "in_progress") completeGame(snapshot, puzzleDate, puzzleMode);
-      setSubmitting(false);
+      try {
+        const row: GuessRow = { word: guess, marks: scoreGuess(guess, PREVIEW_ANSWER.toLowerCase()) };
+        const nextGuesses = [...guesses, row];
+        const nextStatus: GameStatus = guess === PREVIEW_ANSWER.toLowerCase()
+          ? "won"
+          : nextGuesses.length === MAX_GUESSES
+            ? "lost"
+            : "in_progress";
+        const snapshot: GameSnapshot = {
+          guesses: nextGuesses,
+          status: nextStatus,
+          answer: nextStatus === "in_progress" ? null : PREVIEW_ANSWER.toLowerCase(),
+        };
+        setRevealingRowIndex(nextGuesses.length - 1);
+        setGuesses(nextGuesses);
+        setStatus(nextStatus);
+        setAnswer(snapshot.answer ?? null);
+        setInput("");
+        savePracticeGame(puzzleDate, snapshot);
+        setAnnouncement(
+          "Guess " + nextGuesses.length + ": " + row.word.toUpperCase() + ". " + row.marks.join(", ") + ".",
+        );
+        playReveal(soundEnabled, row.marks);
+        if (nextStatus !== "in_progress") completeGame(snapshot, puzzleDate, puzzleMode);
+      } finally {
+        submissionInFlightRef.current = false;
+        setSubmitting(false);
+      }
       return;
     }
 
+    const requestId = puzzleRequestRef.current;
+    const previousGuesses = guesses;
+    setGuesses([...previousGuesses, { word: guess, marks: [], pending: true }]);
+    setRevealingRowIndex(previousGuesses.length);
+    setInput("");
+
     try {
       const response = await sendGuess(getSessionId(), guess, puzzleMode, puzzleDate);
+      if (requestId !== puzzleRequestRef.current) return;
       if (!response.accepted) {
+        setGuesses(previousGuesses);
+        setRevealingRowIndex(null);
+        setInput(guess);
         if (response.code === "invalid-word") {
-          toast("That word isn't in today's list.");
+          triggerShake();
+          toast("Not in word list");
         } else if (response.code === "invalid-length") {
+          triggerShake();
           toast("A guess needs five letters.");
         } else {
           const daily = await getGame(getSessionId(), puzzleMode, puzzleDate);
+          if (requestId !== puzzleRequestRef.current) return;
           applySnapshot(daily, daily.puzzleDate, false, puzzleMode, daily.nextResetAt, daily.exhausted ?? false);
           if (daily.status !== "in_progress") toast("This puzzle is already complete.");
         }
@@ -480,25 +543,63 @@ export function GameClient() {
         answer: response.answer ?? null,
       };
       const newRow = snapshot.guesses[snapshot.guesses.length - 1];
-      if (newRow) setRevealingRowIndex(snapshot.guesses.length - 1);
+      if (!newRow || snapshot.guesses.length !== previousGuesses.length + 1) {
+        throw new Error("The game service returned an incomplete guess.");
+      }
+      setRevealingRowIndex(snapshot.guesses.length - 1);
       setGuesses(snapshot.guesses);
       setStatus(snapshot.status);
       setAnswer(snapshot.answer ?? null);
       setInput("");
       if (puzzleMode === "archive") saveArchiveGame(puzzleDate, snapshot);
-      if (newRow) {
-        setAnnouncement(
-          "Guess " + snapshot.guesses.length + ": " + newRow.word.toUpperCase() + ". " + newRow.marks.join(", ") + ".",
-        );
-      }
-      if (newRow) playReveal(soundEnabled, newRow.marks);
+      setAnnouncement(
+        "Guess " + snapshot.guesses.length + ": " + newRow.word.toUpperCase() + ". " + newRow.marks.join(", ") + ".",
+      );
+      playReveal(soundEnabled, newRow.marks);
       if (snapshot.status !== "in_progress") completeGame(snapshot, puzzleDate, puzzleMode);
     } catch {
-      setLoadError("Connection paused. Your guess is still here; try again when you're back online.");
+      if (requestId !== puzzleRequestRef.current) return;
+
+      let latestGame: Awaited<ReturnType<typeof getGame>> | null = null;
+      try {
+        latestGame = await getGame(getSessionId(), puzzleMode, puzzleDate);
+      } catch {
+        // The service may be offline; keep the draft available for a retry.
+      }
+
+      if (requestId !== puzzleRequestRef.current) return;
+      if (latestGame && latestGame.guesses.length > previousGuesses.length) {
+        const snapshot: GameSnapshot = {
+          guesses: latestGame.guesses,
+          status: latestGame.status,
+          answer: latestGame.answer ?? null,
+        };
+        const newRow = snapshot.guesses[snapshot.guesses.length - 1];
+        setGuesses(snapshot.guesses);
+        setStatus(snapshot.status);
+        setAnswer(snapshot.answer ?? null);
+        setInput("");
+        setLoadError(null);
+        if (newRow) {
+          setRevealingRowIndex(snapshot.guesses.length - 1);
+          setAnnouncement(
+            "Guess " + snapshot.guesses.length + ": " + newRow.word.toUpperCase() + ". " + newRow.marks.join(", ") + ".",
+          );
+          playReveal(soundEnabled, newRow.marks);
+        }
+        if (puzzleMode === "archive") saveArchiveGame(puzzleDate, snapshot);
+        if (snapshot.status !== "in_progress") completeGame(snapshot, puzzleDate, puzzleMode);
+      } else {
+        setGuesses(previousGuesses);
+        setRevealingRowIndex(null);
+        setInput(guess);
+        setLoadError("Connection paused. Your guess is still here; try again when you're back online.");
+      }
     } finally {
+      submissionInFlightRef.current = false;
       setSubmitting(false);
     }
-  }, [applySnapshot, completeGame, gameOver, getSessionId, guesses, input, loading, puzzleDate, puzzleMode, saveArchiveGame, savePracticeGame, soundEnabled, submitting]);
+  }, [applySnapshot, completeGame, gameOver, getSessionId, guesses, input, loading, puzzleDate, puzzleMode, saveArchiveGame, savePracticeGame, soundEnabled, submitting, triggerShake]);
 
   const pressKey = useCallback((key: string) => {
     if (key === "ENTER") {
@@ -798,10 +899,10 @@ export function GameClient() {
               return (
                 <motion.div
                   key={rowIndex}
-                  className={cn("kotoba-board-row grid grid-cols-5 gap-[7px] [transform-style:preserve-3d] max-[700px]:gap-[6px] motion-reduce:animate-none", shake && isActiveRow && "animate-row-shake", submitting && isActiveRow && "kotoba-sheen kotoba-sheen-check")}
+                  className={cn("kotoba-board-row grid grid-cols-5 gap-[7px] [transform-style:preserve-3d] max-[700px]:gap-[6px] motion-reduce:animate-none", shake && isActiveRow && "animate-row-shake", guessRow?.pending && "kotoba-sheen kotoba-sheen-check")}
                   role="group"
                   aria-label={"Guess " + (rowIndex + 1) + " of 6"}
-                  aria-busy={submitting && isActiveRow}
+                  aria-busy={guessRow?.pending ?? false}
                   animate={shake && isActiveRow ? { x: [0, -7, 7, -5, 5, 0] } : { x: 0 }}
                   transition={{ duration: prefersReducedMotion ? 0 : 0.36 }}
                 >
